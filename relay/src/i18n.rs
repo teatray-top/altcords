@@ -79,6 +79,9 @@ pub fn system_default() -> Lang {
 pub fn t(key: &str) -> &'static str {
     let ko = current() == Lang::Ko;
     match key {
+        "gpu_auto" => if ko { "자동 선택" } else { "Automatic" },
+        "gpu_restart" => if ko { "GPU 변경은 프로그램을 완전히 종료한 뒤 다시 실행하면 적용됩니다." } else { "GPU changes apply after quitting and restarting the app." },
+        "gpu_none" => if ko { "사용 가능한 Vulkan GPU를 찾지 못했습니다." } else { "No Vulkan GPU found." },
         // tray + window
         "open_settings" => if ko { "설정 열기" } else { "Open settings" },
         "quit" => if ko { "종료" } else { "Quit" },
@@ -151,7 +154,27 @@ pub fn t(key: &str) -> &'static str {
         // queue overlay
         "playing" => if ko { "▶  재생 중\n·  대기 중" } else { "▶  playing\n·  queued" },
 
+        "err_no_voice" => if ko { "목소리가 선택되지 않았습니다" } else { "No voice is selected" },
+        "err_no_intonation" => if ko { "억양이 선택되지 않았습니다" } else { "No intonation is selected" },
+        "err_preset_voice" => if ko { "이 목소리는 지원되지 않습니다" } else { "This voice is not supported" },
+
         _ => "",
+    }
+}
+
+/// Failure notices for the queue overlay: what went wrong on the first line,
+/// the underlying error on the second.
+pub fn voice_load_failed(name: &str, e: &str) -> String {
+    match current() {
+        Lang::Ko => format!("목소리 '{name}'을(를) 불러오지 못했습니다\n{e}"),
+        Lang::En => format!("Could not load the voice '{name}'\n{e}"),
+    }
+}
+
+pub fn synth_failed(e: &str) -> String {
+    match current() {
+        Lang::Ko => format!("합성에 실패했습니다\n{e}"),
+        Lang::En => format!("Synthesis failed\n{e}"),
     }
 }
 

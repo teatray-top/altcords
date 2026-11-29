@@ -1,6 +1,10 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// How long a failure notice stays in the queue overlay.
+const NOTICE_TTL: Duration = Duration::from_secs(5);
 
 /// Shared playback state: the submitter enqueues, the TTS worker moves items
 /// through `current`, the stop hotkey clears everything and bumps `epoch`, the
@@ -15,6 +19,8 @@ pub struct PlayQueue {
 struct Inner {
     current: Option<String>,
     pending: VecDeque<String>,
+    /// A failure to show in the overlay, and when it stops being shown.
+    notice: Option<(String, Instant)>,
 }
 
 impl PlayQueue {
@@ -78,15 +84,36 @@ impl PlayQueue {
         let mut i = self.inner.lock().unwrap();
         i.current = None;
         i.pending.clear();
+        i.notice = None;
     }
 
-    /// Overlay text: the playing line plus any queued lines, or None when idle.
+    /// Worker: a message could not be spoken. The reason is shown in the queue
+    /// overlay for a few seconds; without it a failed line just vanishes and the
+    /// only trace is in the log.
+    pub fn notify(self: &Arc<Self>, msg: String) {
+        self.inner.lock().unwrap().notice = Some((msg, Instant::now() + NOTICE_TTL));
+        refresh_overlay(self);
+        let me = self.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(NOTICE_TTL + Duration::from_millis(50));
+            refresh_overlay(&me);
+        });
+    }
+
+    /// Overlay text: a live failure notice, the playing line and any queued
+    /// lines, or None when there is nothing to show.
     pub fn overlay_text(&self) -> Option<String> {
-        let i = self.inner.lock().unwrap();
-        if i.current.is_none() && i.pending.is_empty() {
+        let mut i = self.inner.lock().unwrap();
+        if matches!(&i.notice, Some((_, until)) if Instant::now() >= *until) {
+            i.notice = None;
+        }
+        if i.current.is_none() && i.pending.is_empty() && i.notice.is_none() {
             return None;
         }
         let mut lines = Vec::new();
+        if let Some((msg, _)) = &i.notice {
+            lines.push(format!("⚠  {msg}"));
+        }
         if let Some(cur) = &i.current {
             lines.push(format!("▶  {cur}"));
         }

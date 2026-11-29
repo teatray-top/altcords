@@ -108,7 +108,14 @@ fn load_and_ready(
     };
     crate::applog::log(&format!("tts(vulkan): loading engine from {base_dir}…"));
     let t_load = std::time::Instant::now();
-    let eng = match qwen3_tts_burn::load_vulkan(&base_dir) {
+    let gpu_id = config.lock().unwrap().gpu_device.clone();
+    let loaded = crate::gpu::selected(&gpu_id).and_then(|device| {
+        crate::applog::log(&format!("tts(vulkan): selected GPU {gpu_id:?}: {device:?}"));
+        qwen3_tts_burn::load_vulkan_with(
+            &base_dir, qwen3_tts_burn::EngineOptions::app().device(device),
+        ).map_err(|e| e.to_string())
+    });
+    let eng = match loaded {
         Ok(e) => e,
         Err(e) => {
             crate::applog::log(&format!("tts(vulkan): FAILED to load engine: {e}"));
@@ -168,10 +175,18 @@ fn worker_loop(
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             handle_message(&eng, &config, &mut cache, &text, &playqueue, my_epoch)
         }));
-        if r.is_err() {
-            crate::applog::log("tts(vulkan): message handler PANICKED — worker still alive");
-        }
+        let failure = match r {
+            Ok(f) => f,
+            Err(_) => {
+                crate::applog::log("tts(vulkan): message handler PANICKED — worker still alive");
+                Some(crate::i18n::synth_failed("panic"))
+            }
+        };
         playqueue.finish();
+        // A stop is the user's own doing, not a failure worth announcing.
+        if let Some(msg) = failure.filter(|_| !playqueue.cancelled(my_epoch)) {
+            playqueue.notify(msg);
+        }
         // Barge-in: a stop during this message clears the queue, so also drop
         // anything already sitting in the channel from before the stop.
         if playqueue.cancelled(my_epoch) {
@@ -188,7 +203,7 @@ fn handle_message(
     text: &str,
     playqueue: &crate::playqueue::PlayQueue,
     my_epoch: u64,
-) {
+) -> Option<String> {
     let (voice, intonation) = {
         let c = config.lock().unwrap();
         (
@@ -198,36 +213,47 @@ fn handle_message(
     };
     let Some(voice) = voice else {
         crate::applog::log("tts(vulkan): no voice configured");
-        return;
+        return Some(crate::i18n::t("err_no_voice").to_string());
     };
     if voice.is_preset() {
         crate::applog::log("tts(vulkan): preset voices unsupported on this backend; skipping");
-        return;
+        return Some(crate::i18n::t("err_preset_voice").to_string());
     }
     let Some(intonation) = intonation else {
         crate::applog::log("tts(vulkan): no intonation configured");
-        return;
+        return Some(crate::i18n::t("err_no_intonation").to_string());
     };
 
     let prompt = match build_prompt(eng, cache, &voice, &intonation) {
         Ok(p) => p,
         Err(e) => {
             crate::applog::log(&format!("tts(vulkan): prompt build failed: {e}"));
-            return;
+            return Some(crate::i18n::voice_load_failed(&voice.name, &e));
         }
     };
     crate::applog::log(&format!(
-        "tts(vulkan): speaking {text:?} [{}/{}]",
-        voice.name, intonation.name
+        "tts(vulkan): speaking {} [{}/{}]",
+        crate::applog::redact(text),
+        voice.name,
+        intonation.name
     ));
     let t0 = std::time::Instant::now();
     match speak(eng, text, &prompt, playqueue, my_epoch) {
-        Ok(played) if played > 0.0 => crate::applog::log(&format!(
-            "tts(vulkan): done {played:.2}s in {:.2}s",
-            t0.elapsed().as_secs_f64()
-        )),
-        Ok(_) => crate::applog::log("tts(vulkan): empty synthesis"),
-        Err(e) => crate::applog::log(&format!("tts(vulkan): synth/playback failed: {e}")),
+        Ok(played) if played > 0.0 => {
+            crate::applog::log(&format!(
+                "tts(vulkan): done {played:.2}s in {:.2}s",
+                t0.elapsed().as_secs_f64()
+            ));
+            None
+        }
+        Ok(_) => {
+            crate::applog::log("tts(vulkan): empty synthesis");
+            None
+        }
+        Err(e) => {
+            crate::applog::log(&format!("tts(vulkan): synth/playback failed: {e}"));
+            Some(crate::i18n::synth_failed(&e.to_string()))
+        }
     }
 }
 

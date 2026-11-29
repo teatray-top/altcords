@@ -3,6 +3,7 @@
 mod applog;
 mod config;
 mod gui;
+mod gpu;
 mod hangul;
 mod i18n;
 mod keyhook;

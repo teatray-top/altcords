@@ -12,6 +12,8 @@ edition = "2021"
 # by cargo, so a checkout always builds against the engine it was tested
 # with.
 qwen3-tts-burn = { path = "../qwen3-tts-burn" }
+wgpu = { version = "29", default-features = false, features = ["vulkan"] }
+pollster = "0.4"
 anyhow = "1.0"
 cpal = "0.18"
 serde = { version = "1.0", features = ["derive"] }

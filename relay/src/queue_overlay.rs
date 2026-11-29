@@ -27,6 +27,8 @@ const WM_QUEUE_SHOW: u32 = WM_APP + 21;
 const WM_QUEUE_HIDE: u32 = WM_APP + 22;
 const WM_QUEUE_RELAYOUT: u32 = WM_APP + 23; // re-wrap to text height + reposition + repaint
 const WM_QUEUE_EDITMODE: u32 = WM_APP + 24; // wparam=0/1
+const WM_QUEUE_APPEARANCE: u32 = WM_APP + 25; // wparam=colorref(BGR), lparam=alpha
+const WM_QUEUE_TEXTCOLOR: u32 = WM_APP + 26; // wparam=colorref(BGR)
 
 struct QueueState {
     hwnd: HWND,
@@ -139,6 +141,20 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_QUEUE_RELAYOUT => {
             relayout(hwnd);
+            LRESULT(0)
+        }
+        WM_QUEUE_APPEARANCE => {
+            let colorref = wparam.0 as u32;
+            let alpha = (lparam.0 as u32 & 0xFF) as u8;
+            with_state(|s| s.bg_colorref = colorref);
+            let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha, LWA_ALPHA);
+            let _ = InvalidateRect(hwnd, None, true);
+            LRESULT(0)
+        }
+        WM_QUEUE_TEXTCOLOR => {
+            let colorref = wparam.0 as u32;
+            with_state(|s| s.fg_colorref = colorref);
+            let _ = InvalidateRect(hwnd, None, true);
             LRESULT(0)
         }
         WM_QUEUE_EDITMODE => {
@@ -270,6 +286,16 @@ pub fn create(config: SharedConfig) -> anyhow::Result<()> {
             .map_err(|_| anyhow::anyhow!("queue overlay already created"))?;
     }
     Ok(())
+}
+
+/// The queue window shares the input overlay's colors and opacity; the
+/// settings window pushes a change to both.
+pub fn set_appearance(bg: [u8; 3], alpha: u8) {
+    post(WM_QUEUE_APPEARANCE, rgb_to_colorref(bg) as usize, alpha as isize);
+}
+
+pub fn set_text_color(fg: [u8; 3]) {
+    post(WM_QUEUE_TEXTCOLOR, rgb_to_colorref(fg) as usize, 0);
 }
 
 pub fn set_edit_mode(on: bool) {

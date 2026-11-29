@@ -49,6 +49,17 @@ the clip plus its transcript.
 The interface is available in Korean and English, selectable at the top of the
 settings window. The first run follows the Windows display language.
 
+## GPU selection
+
+Choose **GPU** in settings (also available on the loading/error screen).
+The list shows Vulkan adapters by name; **Automatic** keeps the original
+selection behavior. The selection is saved in `config.json` as `gpu_device`.
+Quit AltCords from the tray and launch it again to apply a change; closing
+the settings window only hides it. A missing selected adapter produces an
+error instead of silently switching GPUs. Select another adapter or Automatic
+and restart to recover. Adapter changes after driver/hardware updates may
+require selecting the GPU again.
+
 ## Model layout
 
 Assets are read from the directory `ALTCORDS_ROOT` names, or from the

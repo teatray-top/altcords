@@ -147,6 +147,9 @@ pub struct Config {
     /// receiving app just has to listen on its capture side.
     #[serde(default)]
     pub output_device: String,
+    /// Empty = automatic; explicit Vulkan adapter identity applies on restart.
+    #[serde(default)]
+    pub gpu_device: String,
     /// Interface language: "ko" or "en". Empty means "not chosen yet", in which
     /// case the app follows the Windows UI language on first run - and the
     /// installer writes the language picked there, so a user who selected
@@ -190,6 +193,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             output_device: String::new(),
+            gpu_device: String::new(),
             enabled: true,
             hotkey_ctrl: true,
             hotkey_alt: false,

@@ -133,6 +133,8 @@ impl App {
     fn apply_to_overlay(&self, c: &Config) {
         crate::overlay::set_appearance(c.overlay_bg, c.overlay_alpha);
         crate::overlay::set_text_color(c.overlay_fg);
+        crate::queue_overlay::set_appearance(c.overlay_bg, c.overlay_alpha);
+        crate::queue_overlay::set_text_color(c.overlay_fg);
         crate::overlay::set_size(c.overlay_w, c.overlay_h);
         crate::overlay::set_position(c.overlay_x_frac, c.overlay_bottom_offset);
     }
@@ -299,8 +301,11 @@ impl eframe::App for App {
             }
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.vertical_centered(|ui| {
-                    ui.add_space(150.0);
+                    ui.add_space(70.0);
                     ui.heading("AltCords");
+                    let mut cfg = self.config.lock().unwrap();
+                    if crate::gpu::picker(ui, &mut cfg.gpu_device) { cfg.save(); }
+                    drop(cfg);
                     ui.add_space(24.0);
                     ui.add(egui::Spinner::new().size(44.0));
                     ui.add_space(24.0);
@@ -367,6 +372,7 @@ impl eframe::App for App {
         let mut delete_intonation = false;
 
         egui::CentralPanel::default().show(ctx, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
             ui.add_space(4.0);
             ui.heading("AltCords");
             ui.add_space(6.0);
@@ -382,6 +388,7 @@ impl eframe::App for App {
                     }
                 }
             });
+            changed |= crate::gpu::picker(ui, &mut cfg.gpu_device);
             if ui.checkbox(&mut cfg.enabled, crate::i18n::t("enabled")).changed() {
                 changed = true;
             }
@@ -444,12 +451,14 @@ impl eframe::App for App {
                 if ui.color_edit_button_srgb(&mut cfg.overlay_bg).changed() {
                     changed = true;
                     crate::overlay::set_appearance(cfg.overlay_bg, cfg.overlay_alpha);
+                    crate::queue_overlay::set_appearance(cfg.overlay_bg, cfg.overlay_alpha);
                 }
                 ui.add_space(12.0);
                 ui.label(crate::i18n::t("text_color"));
                 if ui.color_edit_button_srgb(&mut cfg.overlay_fg).changed() {
                     changed = true;
                     crate::overlay::set_text_color(cfg.overlay_fg);
+                    crate::queue_overlay::set_text_color(cfg.overlay_fg);
                 }
             });
             ui.horizontal(|ui| {
@@ -459,6 +468,7 @@ impl eframe::App for App {
                     cfg.overlay_alpha = a as u8;
                     changed = true;
                     crate::overlay::set_appearance(cfg.overlay_bg, cfg.overlay_alpha);
+                    crate::queue_overlay::set_appearance(cfg.overlay_bg, cfg.overlay_alpha);
                 }
             });
             ui.horizontal(|ui| {
@@ -611,6 +621,7 @@ impl eframe::App for App {
             if !self.status.is_empty() {
                 ui.label(egui::RichText::new(&self.status).weak());
             }
+            });
         });
 
         // ── Add voice / intonation dialog ─────────────────────────────────────
